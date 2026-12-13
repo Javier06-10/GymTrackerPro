@@ -1,4 +1,4 @@
-import { categoriaGrasa, estaturaPulgadas, porcentajeGrasa, serieGrasa } from './grasa';
+import { categoriaGrasa, estaturaPulgadas, lecturaGrasa, porcentajeGrasa, serieGrasa } from './grasa';
 import { Atleta } from './modelos';
 
 describe('% de grasa (fórmula de la Marina de EE. UU.)', () => {
@@ -45,5 +45,22 @@ describe('% de grasa (fórmula de la Marina de EE. UU.)', () => {
     expect(estaturaPulgadas(a)).toBe(70);
     expect(serieGrasa(a).map((p) => p.fecha)).toEqual(['2026-02-01', '2026-03-01']);
     expect(serieGrasa(a)[1].valor).toBe(17.5);
+  });
+
+  it('el % escrito a mano manda sobre la estimación', () => {
+    const a = {
+      genero: 'hombre', estaturaPies: 5, estaturaPulg: 10,
+      medidas: [
+        { id: '1', fecha: '2026-01-01', peso: 180, abdomenOmbligo: 36, cuello: null, grasa: 22 },
+        { id: '2', fecha: '2026-02-01', peso: 178, abdomenOmbligo: 35, cuello: 15, grasa: null },
+        { id: '3', fecha: '2026-03-01', peso: 200, abdomenOmbligo: 34, cuello: 15, grasa: 20 },
+      ],
+    } as unknown as Atleta;
+    expect(serieGrasa(a).map((p) => p.valor)).toEqual([22, 19.4, 20]);
+    const l = lecturaGrasa(a, a.medidas[2])!;
+    expect(l.pct).toBe(20);
+    expect(l.medido).toBeTrue();
+    expect(l.grasaLb).toBe(40);
+    expect(lecturaGrasa(a, a.medidas[1])!.medido).toBeFalse();
   });
 });

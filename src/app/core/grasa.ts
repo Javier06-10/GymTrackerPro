@@ -17,6 +17,8 @@ export interface LecturaGrasa {
   pct: number;
   categoria: string;
   cls: 'verde' | 'ambar' | 'rojo' | 'neutro';
+  /** true si el entrenador escribió el % (medido con otro método); false si es la estimación. */
+  medido: boolean;
   /** Masa grasa y magra en libras (la UI las convierte). */
   grasaLb: number;
   magraLb: number;
@@ -56,18 +58,27 @@ export function categoriaGrasa(genero: Genero, pct: number): Pick<LecturaGrasa, 
   return { categoria: 'Alto', cls: 'rojo' };
 }
 
+/** % escrito a mano en la medición, si lo hay. */
+function grasaMedida(m: Partial<Medida>): number | null {
+  return m.grasa === null || m.grasa === undefined || (m.grasa as unknown) === '' ? null : Number(m.grasa);
+}
+
+/** % de una medición: el escrito a mano o, si no hay, el estimado con la fórmula. */
+export function grasaDeMedida(a: Pick<Atleta, 'genero' | 'estaturaPies' | 'estaturaPulg'>, m: Partial<Medida>): number | null {
+  return grasaMedida(m) ?? porcentajeGrasa(a.genero, estaturaPulgadas(a), m);
+}
+
 export function lecturaGrasa(a: Atleta, m: Medida | null | undefined): LecturaGrasa | null {
   if (!m) return null;
-  const pct = porcentajeGrasa(a.genero, estaturaPulgadas(a), m);
+  const pct = grasaDeMedida(a, m);
   if (pct === null) return null;
   const grasaLb = r1((Number(m.peso) * pct) / 100);
-  return { pct, ...categoriaGrasa(a.genero, pct), grasaLb, magraLb: r1(Number(m.peso) - grasaLb) };
+  return { pct, medido: grasaMedida(m) !== null, ...categoriaGrasa(a.genero, pct), grasaLb, magraLb: r1(Number(m.peso) - grasaLb) };
 }
 
 /** Serie del % de grasa en el tiempo (solo las mediciones donde se puede calcular). */
 export function serieGrasa(a: Atleta): { fecha: string; valor: number }[] {
-  const est = estaturaPulgadas(a);
   return a.medidas
-    .map((m) => ({ fecha: m.fecha, valor: porcentajeGrasa(a.genero, est, m) }))
+    .map((m) => ({ fecha: m.fecha, valor: grasaDeMedida(a, m) }))
     .filter((p): p is { fecha: string; valor: number } => p.valor !== null);
 }

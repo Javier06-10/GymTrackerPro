@@ -33,6 +33,7 @@ const COLUMNAS_MEDIDA: Record<string, string> = {
   fecha: 'fecha', peso: 'peso', cuello: 'cuello', pecho: 'pecho', brazoRelajado: 'brazo_relajado',
   brazoContraido: 'brazo_contraido', antebrazo: 'antebrazo', abdomenAlto: 'abdomen_alto',
   abdomenOmbligo: 'abdomen_ombligo', cadera: 'cadera', pierna: 'pierna', pantorrilla: 'pantorrilla',
+  grasa: 'grasa',
 };
 const FECHAS_NULABLES = new Set(['grupo_id', 'fecha_nacimiento', 'proximo_pago']);
 
@@ -255,6 +256,14 @@ export class DatosService {
     if (error) throw error;
     const nueva = medidaDeFila(data);
     this.reemplazar(atletaId, (a) => ({ ...a, medidas: [...a.medidas, nueva].sort(porFecha) }));
+  }
+
+  async actualizarMedida(atletaId: string, medidaId: string, m: Omit<Medida, 'id'>) {
+    const fila = aFila(m as Record<string, unknown>, COLUMNAS_MEDIDA);
+    const { data, error } = await supabase.from('medidas').update(fila).eq('id', medidaId).select().single();
+    if (error) throw error;
+    const editada = medidaDeFila(data);
+    this.reemplazar(atletaId, (a) => ({ ...a, medidas: a.medidas.map((x) => (x.id === medidaId ? editada : x)).sort(porFecha) }));
   }
 
   async eliminarMedida(atletaId: string, medidaId: string) {

@@ -90,7 +90,10 @@ export class UnidadesService {
   aPulg(valor: unknown) { return largoGuardar(valor, this.sistema()); }
   estatura(pies: number, pulg: number) { return estaturaTxt(pies, pulg, this.sistema()); }
   /** Medida guardada (peso o zona) → número a mostrar. */
-  valor(clave: string, v: unknown) { return clave === 'peso' ? this.peso(v) : this.largo(v); }
+  valor(clave: string, v: unknown) {
+    if (clave === 'grasa') return v === null || v === undefined || v === '' ? null : Number(v);
+    return clave === 'peso' ? this.peso(v) : this.largo(v);
+  }
   /** Diferencia entre dos medidas guardadas, restando los valores ya mostrados (cuadra con las tablas). */
   dif(clave: string, actual: unknown, anterior: unknown): number | null {
     const a = this.valor(clave, actual), b = this.valor(clave, anterior);
@@ -101,5 +104,5 @@ export class UnidadesService {
     const d = this.dif(clave, actual, anterior);
     return d === null ? '—' : `${d > 0 ? '+' : ''}${d} ${this.unidad(clave)}`;
   }
-  unidad(clave: string) { return clave === 'peso' ? this.uPeso() : this.uLargo(); }
+  unidad(clave: string) { return clave === 'grasa' ? '%' : clave === 'peso' ? this.uPeso() : this.uLargo(); }
 }

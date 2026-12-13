@@ -15,7 +15,7 @@ import { Modal } from '../../../shared/modal';
 import { SvgSeguroPipe } from '../../../shared/svg-seguro.pipe';
 import { Icono } from '../../../shared/icono';
 import { UnidadesService } from '../../../core/unidades';
-import { lecturaGrasa, serieGrasa } from '../../../core/grasa';
+import { grasaDeMedida, lecturaGrasa, serieGrasa } from '../../../core/grasa';
 
 /** Medidas + avatar anatómico evolutivo (portado de tabMedidas). */
 @Component({
@@ -71,7 +71,7 @@ import { lecturaGrasa, serieGrasa } from '../../../core/grasa';
               <div class="grasa-res">
                 <div class="gr-pct"><span class="gr-num">{{ g.pct }}<small>%</small></span><span class="chip gr-{{ g.cls }}">{{ g.categoria }}</span></div>
                 <div class="gr-detalle">
-                  <span>Grasa corporal estimada</span>
+                  <span>{{ g.medido ? 'Grasa corporal medida' : 'Grasa corporal estimada' }}</span>
                   <span>Masa grasa <b>{{ u.pesoTxt(g.grasaLb) }}</b> · Masa magra <b>{{ u.pesoTxt(g.magraLb) }}</b></span>
                   @if (cambioGrasa(); as c) { <span>Desde la medición anterior: <b [class]="c < 0 ? 'delta-pos' : c > 0 ? 'delta-neg' : 'delta-cero'">{{ c > 0 ? '+' : '' }}{{ c }} %</b></span> }
                 </div>
@@ -94,16 +94,21 @@ import { lecturaGrasa, serieGrasa } from '../../../core/grasa';
             </div>
           } @else {
             <div class="tabla-scroll"><table>
-              <tr><th>Fecha</th><th>Peso ({{ u.uPeso() }})</th>@for (z of zonas; track z[0]) { <th>{{ z[1] }} ({{ u.uLargo() }})</th> }<th></th></tr>
+              <tr><th>Fecha</th><th>Peso ({{ u.uPeso() }})</th><th>% Grasa</th>@for (z of zonas; track z[0]) { <th>{{ z[1] }} ({{ u.uLargo() }})</th> }<th></th></tr>
               @for (m of medidasDesc(); track m.id; let i = $index) {
                 @let ant = anterior(i);
                 <tr>
                   <td>{{ fecha(m.fecha) }}</td>
                   <td><b>{{ u.peso(m.peso) }}</b> @if (dp(u.peso(m.peso), u.peso(ant?.peso)); as x) { <span [class]="x.cls">{{ x.txt }}</span> }</td>
+                  @let gm = pctGrasa(m);
+                  <td>{{ gm ?? '—' }} @if (d(gm, ant ? pctGrasa(ant) : null, true); as x) { <span [class]="x.cls">{{ x.txt }}</span> }</td>
                   @for (z of zonas; track z[0]) {
                     <td>{{ u.largo(m[z[0]]) ?? '—' }} @if (d(u.largo(m[z[0]]), u.largo(ant?.[z[0]]), invertida(z[0])); as x) { <span [class]="x.cls">{{ x.txt }}</span> }</td>
                   }
-                  <td><button class="btn-x" title="Eliminar medición" (click)="eliminar(m)"><app-icono nombre="cerrar" [tam]="15" /></button></td>
+                  <td class="acciones-medida">
+                    <button class="btn-x" title="Editar medición" aria-label="Editar medición" (click)="abrirModal(m)"><app-icono nombre="editar" [tam]="15" /></button>
+                    <button class="btn-x" title="Eliminar medición" aria-label="Eliminar medición" (click)="eliminar(m)"><app-icono nombre="cerrar" [tam]="15" /></button>
+                  </td>
                 </tr>
               }
             </table></div>
@@ -116,6 +121,11 @@ import { lecturaGrasa, serieGrasa } from '../../../core/grasa';
                 <tr><th>Zona</th><th>Inicio</th><th>Actual</th><th>Cambio</th></tr>
                 <tr><td>Peso</td><td>{{ u.pesoTxt(prim.peso) }}</td><td>{{ u.pesoTxt(ult.peso) }}</td>
                   <td>@if (dp(u.peso(ult.peso), u.peso(prim.peso)); as x) { <span [class]="x.cls" style="font-size:14px;">{{ x.txt }}</span> }</td></tr>
+                @let sg = serieGrasaTotal();
+                @if (sg.length >= 2) {
+                  <tr><td>% Grasa</td><td>{{ sg[0].valor }} %</td><td>{{ sg[sg.length - 1].valor }} %</td>
+                    <td>@if (d(sg[sg.length - 1].valor, sg[0].valor, true); as x) { <span [class]="x.cls" style="font-size:14px;">{{ x.txt }}</span> }</td></tr>
+                }
                 @for (z of zonas; track z[0]) {
                   <tr><td>{{ z[1] }}</td><td>{{ u.largoTxt(prim[z[0]]) }}</td><td>{{ u.largoTxt(ult[z[0]]) }}</td>
                     <td>@if (d(u.largo(ult[z[0]]), u.largo(prim[z[0]]), invertida(z[0])); as x) { <span [class]="x.cls" style="font-size:14px;">{{ x.txt }}</span> }</td></tr>
@@ -151,10 +161,11 @@ import { lecturaGrasa, serieGrasa } from '../../../core/grasa';
     }
 
     @if (modal()) {
-      <app-modal titulo="Nueva Medición" (cerrar)="modal.set(false)">
+      <app-modal [titulo]="editando() ? 'Editar medición' : 'Nueva medición'" (cerrar)="modal.set(false)">
         <div class="form-grid">
           <div class="campo"><label>Fecha de medición</label><input type="date" [(ngModel)]="form.fecha" /></div>
           <div class="campo"><label>Peso de báscula ({{ u.uPeso() }})</label><input type="number" step="0.1" [placeholder]="u.metrico() ? 'Ej. 79.5' : 'Ej. 175'" [(ngModel)]="form.peso" /></div>
+          <div class="campo"><label>% de grasa medido (opcional)</label><input type="number" step="0.1" min="2" max="70" placeholder="Vacío = se estima" title="Si lo mediste con báscula de bioimpedancia o plicómetro. Si lo dejas vacío, se estima con cuello, cintura y estatura." [(ngModel)]="form.grasa" /></div>
         </div>
         @for (g of gruposMedida; track g[0]) {
           <div class="titulo-seccion" style="margin:6px 0 2px;">{{ g[0] }} — {{ u.metrico() ? 'centímetros' : 'pulgadas' }}</div>
@@ -167,7 +178,7 @@ import { lecturaGrasa, serieGrasa } from '../../../core/grasa';
         }
         <ng-container pie>
           <button class="btn btn-fantasma" (click)="modal.set(false)">Cancelar</button>
-          <button class="btn btn-primario" (click)="guardar()" [disabled]="guardando()">Guardar medición</button>
+          <button class="btn btn-primario" (click)="guardar()" [disabled]="guardando()">{{ editando() ? 'Guardar cambios' : 'Guardar medición' }}</button>
         </ng-container>
       </app-modal>
     }
@@ -248,16 +259,29 @@ export class TabMedidas {
     return delta(s[s.length - 1].valor, s[0].valor, clave === 'grasa' || this.invertida(clave));
   });
 
-  /* ---------- Alta de medición ---------- */
+/** % de grasa de una fila: el escrito a mano o el estimado. */
+  protected pctGrasa(m: Medida) { return grasaDeMedida(this.atleta(), m); }
+  protected readonly serieGrasaTotal = computed(() => serieGrasa(this.atleta()));
+
+  /* ---------- Alta y edición de medición ---------- */
   protected readonly modal = signal(false);
   protected readonly guardando = signal(false);
-  protected form: { fecha: string; peso: number | null; zonas: Record<string, number | null> } = { fecha: '', peso: null, zonas: {} };
+  /** Medición que se está editando; null = nueva. */
+  protected readonly editando = signal<Medida | null>(null);
+  protected form: { fecha: string; peso: number | null; grasa: number | null; zonas: Record<string, number | null> } = { fecha: '', peso: null, grasa: null, zonas: {} };
 
-  abrirModal() {
-    const ult = this.ultima();
+  /** Sin argumento abre una medición nueva (precargada con la última); con una medición, la edita. */
+  abrirModal(medida?: Medida) {
+    const base = medida ?? this.ultima();
     const zonas: Record<string, number | null> = {};
-    ZONAS.forEach(([z]) => (zonas[z] = ult ? this.u.largo(ult[z]) : null));
-    this.form = { fecha: hoyISO(), peso: ult ? this.u.peso(ult.peso) : null, zonas };
+    ZONAS.forEach(([z]) => (zonas[z] = base ? this.u.largo(base[z]) : null));
+    this.form = {
+      fecha: medida ? medida.fecha : hoyISO(),
+      peso: base ? this.u.peso(base.peso) : null,
+      grasa: base?.grasa ?? null,
+      zonas,
+    };
+    this.editando.set(medida ?? null);
     this.modal.set(true);
   }
 
@@ -265,16 +289,20 @@ export class TabMedidas {
     if (!this.form.fecha) return this.ui.toast('Selecciona la fecha', 'err');
     const peso = this.u.aLb(this.form.peso);
     if (!peso) return this.ui.toast('Registra el peso de báscula', 'err');
-    const m: Record<string, unknown> = { fecha: this.form.fecha, peso };
+    const grasa = this.form.grasa === null || (this.form.grasa as unknown) === '' ? null : Number(this.form.grasa);
+    if (grasa !== null && (grasa < 2 || grasa > 70)) return this.ui.toast('El % de grasa debe estar entre 2 y 70', 'err');
+    const m: Record<string, unknown> = { fecha: this.form.fecha, peso, grasa };
     ZONAS.forEach(([z]) => {
       const v = this.form.zonas[z];
       m[z] = this.u.aPulg(v);
     });
     this.guardando.set(true);
     try {
-      await this.datos.agregarMedida(this.atleta().id, m as Omit<Medida, 'id'>);
+      const ed = this.editando();
+      if (ed) await this.datos.actualizarMedida(this.atleta().id, ed.id, m as Omit<Medida, 'id'>);
+      else await this.datos.agregarMedida(this.atleta().id, m as Omit<Medida, 'id'>);
       this.modal.set(false);
-      this.ui.toast('Medición registrada ✓ El avatar se actualizó');
+      this.ui.toast(ed ? 'Medición actualizada ✓' : 'Medición registrada ✓ El avatar se actualizó');
     } catch (e) {
       this.ui.error(e);
     } finally {

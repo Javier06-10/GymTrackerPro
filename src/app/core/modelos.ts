@@ -53,6 +53,8 @@ export interface Medida {
   cadera: number | null;
   pierna: number | null;
   pantorrilla: number | null;
+  /** % de grasa corporal (opcional) */
+  grasa: number | null;
   [zona: string]: string | number | null;
 }
 
