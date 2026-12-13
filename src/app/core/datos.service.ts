@@ -281,6 +281,13 @@ export class DatosService {
     if (nuevoProximoPago) await this.actualizarAtleta(atletaId, { proximoPago: nuevoProximoPago });
   }
 
+  async actualizarPago(atletaId: string, pagoId: string, p: Omit<PagoAtleta, 'id'>) {
+    const { data, error } = await supabase.from('pagos').update(p).eq('id', pagoId).select().single();
+    if (error) throw error;
+    const editado = pagoDeFila(data);
+    this.reemplazar(atletaId, (a) => ({ ...a, pagos: a.pagos.map((x) => (x.id === pagoId ? editado : x)).sort(porFecha) }));
+  }
+
   async eliminarPago(atletaId: string, pagoId: string) {
     const { error } = await supabase.from('pagos').delete().eq('id', pagoId);
     if (error) throw error;

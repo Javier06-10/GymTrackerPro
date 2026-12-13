@@ -54,7 +54,8 @@ import { Icono } from '../../../shared/icono';
                 <td>{{ p.concepto }}</td>
                 <td style="white-space:nowrap;">
                   <button class="btn-x" title="Descargar recibo" style="color:var(--acero);" (click)="recibo(p)"><app-icono nombre="recibo" [tam]="15" /></button>
-                  <button class="btn-x" (click)="eliminar(p)"><app-icono nombre="cerrar" [tam]="15" /></button>
+                  <button class="btn-x" title="Editar pago" aria-label="Editar pago" (click)="abrirPago(p)"><app-icono nombre="editar" [tam]="15" /></button>
+                  <button class="btn-x" title="Eliminar pago" aria-label="Eliminar pago" (click)="eliminar(p)"><app-icono nombre="cerrar" [tam]="15" /></button>
                 </td>
               </tr>
             }
@@ -75,24 +76,28 @@ import { Icono } from '../../../shared/icono';
     }
 
     @if (modalPago()) {
-      <app-modal titulo="Registrar Pago" (cerrar)="modalPago.set(false)">
+      <app-modal [titulo]="editandoPago() ? 'Editar pago' : 'Registrar pago'" (cerrar)="modalPago.set(false)">
         <div class="form-grid">
           <div class="campo"><label>Fecha</label><input type="date" [(ngModel)]="pg.fecha" /></div>
           <div class="campo"><label>Monto ($)</label><input type="number" step="0.01" [(ngModel)]="pg.monto" /></div>
         </div>
         <div class="form-grid">
           <div class="campo"><label>Método de pago</label>
-            <select [(ngModel)]="pg.metodo">@for (m of metodos; track m) { <option>{{ m }}</option> }</select></div>
+            <select [(ngModel)]="pg.metodo">@for (m of opciones(metodos, pg.metodo); track m) { <option>{{ m }}</option> }</select></div>
           <div class="campo"><label>Concepto</label>
-            <select [(ngModel)]="pg.concepto">@for (c of conceptos; track c) { <option>{{ c }}</option> }</select></div>
+            <select [(ngModel)]="pg.concepto">@for (c of opciones(conceptos, pg.concepto); track c) { <option>{{ c }}</option> }</select></div>
         </div>
-        <label style="display:flex;align-items:center;gap:9px;font-size:13.5px;color:var(--texto-suave);cursor:pointer;">
-          <input type="checkbox" [(ngModel)]="pg.extender" style="width:16px;height:16px;accent-color:var(--ambar);" />
-          Extender la fecha de corte 30 días automáticamente
-        </label>
+        @if (!editandoPago()) {
+          <label style="display:flex;align-items:center;gap:9px;font-size:13.5px;color:var(--texto-suave);cursor:pointer;">
+            <input type="checkbox" [(ngModel)]="pg.extender" style="width:16px;height:16px;accent-color:var(--ambar);" />
+            Extender la fecha de corte 30 días automáticamente
+          </label>
+        } @else {
+          <div class="nota-info">Editar un pago no cambia la fecha de corte. Si hace falta, ajústala en <b>Configurar tarifa y corte</b>.</div>
+        }
         <ng-container pie>
           <button class="btn btn-fantasma" (click)="modalPago.set(false)">Cancelar</button>
-          <button class="btn btn-primario" (click)="registrar()" [disabled]="guardando()">Registrar pago</button>
+          <button class="btn btn-primario" (click)="registrar()" [disabled]="guardando()">{{ editandoPago() ? 'Guardar cambios' : 'Registrar pago' }}</button>
         </ng-container>
       </app-modal>
     }
@@ -137,17 +142,42 @@ export class TabPagos {
     }
   }
 
-  /* ---------- Registrar pago ---------- */
+  /** Lista del select + el valor guardado si no está en ella (pagos importados con otro texto). */
+  protected opciones(lista: string[], actual: string) {
+    return actual && !lista.includes(actual) ? [...lista, actual] : lista;
+  }
+
+  /* ---------- Registrar y editar pago ---------- */
   protected readonly modalPago = signal(false);
+  /** Pago que se está editando; null = pago nuevo. */
+  protected readonly editandoPago = signal<PagoAtleta | null>(null);
   protected pg = { fecha: '', monto: null as number | null, metodo: 'Efectivo', concepto: 'Mensualidad', extender: true };
-  abrirPago() {
-    this.pg = { fecha: hoyISO(), monto: this.atleta().tarifa || null, metodo: 'Efectivo', concepto: 'Mensualidad', extender: true };
+  abrirPago(p?: PagoAtleta) {
+    this.pg = p
+      ? { fecha: p.fecha, monto: p.monto, metodo: p.metodo, concepto: p.concepto, extender: false }
+      : { fecha: hoyISO(), monto: this.atleta().tarifa || null, metodo: 'Efectivo', concepto: 'Mensualidad', extender: true };
+    this.editandoPago.set(p ?? null);
     this.modalPago.set(true);
   }
   async registrar() {
     const monto = Number(this.pg.monto);
     if (!this.pg.fecha) return this.ui.toast('Selecciona la fecha', 'err');
     if (!monto || monto <= 0) return this.ui.toast('Ingresa un monto válido', 'err');
+    const ed = this.editandoPago();
+    const datos = { fecha: this.pg.fecha, monto, metodo: this.pg.metodo, concepto: this.pg.concepto };
+    if (ed) {
+      this.guardando.set(true);
+      try {
+        await this.datos.actualizarPago(this.atleta().id, ed.id, datos);
+        this.modalPago.set(false);
+        this.ui.toast('Pago actualizado ✓');
+      } catch (e) {
+        this.ui.error(e);
+      } finally {
+        this.guardando.set(false);
+      }
+      return;
+    }
     let nuevoCorte: string | undefined;
     if (this.pg.extender) {
       // Si el corte aún no llega, se extiende desde el corte; si ya pasó, desde la fecha del pago.
@@ -157,7 +187,7 @@ export class TabPagos {
     }
     this.guardando.set(true);
     try {
-      await this.datos.registrarPago(this.atleta().id, { fecha: this.pg.fecha, monto, metodo: this.pg.metodo, concepto: this.pg.concepto }, nuevoCorte);
+      await this.datos.registrarPago(this.atleta().id, datos, nuevoCorte);
       this.modalPago.set(false);
       this.ui.toast('Pago registrado ✓');
     } catch (e) {
