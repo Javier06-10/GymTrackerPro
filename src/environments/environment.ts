@@ -7,4 +7,7 @@ export const environment = {
   whatsappVentasTxt: '(829) 381-3667',
   // Correo público de contacto (Cloudflare Email Routing lo reenvía al dueño)
   correoContacto: 'hola@coachfenix.com',
+  // Llave PÚBLICA VAPID de los avisos en el teléfono (Web Push). Vacía = la opción no aparece.
+  // La privada va solo como secreto VAPID_PRIVATE_KEY de la función `recordatorios`.
+  vapidPublico: '',
 };

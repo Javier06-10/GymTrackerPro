@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth.service';
+import { PushService } from '../../core/push.service';
 import { DatosService } from '../../core/datos.service';
 import { Sistema, UnidadesService } from '../../core/unidades';
 import { TEMAS, Tema, TemaService } from '../../core/tema.service';
@@ -182,6 +183,24 @@ import { Icono } from '../../shared/icono';
       </div>
     </div>
 
+    @if (push.disponible) {
+      <div class="titulo-seccion"><app-icono nombre="campana" [tam]="16" /> Avisos en este teléfono</div>
+      <div class="tarjeta unidades-pref">
+        <div class="up-texto">
+          <b>¿Te avisamos también aquí?</b>
+          <span>Los mismos recordatorios del correo, como aviso en este teléfono o computadora. Se activan en cada equipo por separado. En iPhone, primero instala la app en la pantalla de inicio. Si desactivas los recordatorios por correo, tampoco llegan aquí.</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          @if (push.activo()) {
+            <span class="chip chip-verde">Activados en este equipo</span>
+            <button class="btn btn-fantasma btn-mini" [disabled]="guardandoPush()" (click)="desactivarPush()">Desactivar</button>
+          } @else {
+            <button class="btn btn-primario btn-mini" [disabled]="guardandoPush()" (click)="activarPush()"><app-icono nombre="campana" [tam]="15" /> Activar avisos</button>
+          }
+        </div>
+      </div>
+    }
+
     <div class="grid-cuenta-extra">
       <div>
         <div class="titulo-seccion"><app-icono nombre="subir" [tam]="16" /> Importar versión anterior</div>
@@ -317,6 +336,33 @@ export class Cuenta implements OnInit {
   ];
   protected readonly recordatorios = computed(() => this.auth.perfil()?.recordatorios ?? true);
   protected readonly guardandoRecordatorios = signal(false);
+
+  protected readonly push = inject(PushService);
+  protected readonly guardandoPush = signal(false);
+
+  async activarPush() {
+    this.guardandoPush.set(true);
+    try {
+      await this.push.activar();
+      this.ui.toast('Avisos activados en este equipo ✓');
+    } catch (e) {
+      this.ui.error(e);
+    } finally {
+      this.guardandoPush.set(false);
+    }
+  }
+
+  async desactivarPush() {
+    this.guardandoPush.set(true);
+    try {
+      await this.push.desactivar();
+      this.ui.toast('Avisos desactivados en este equipo');
+    } catch (e) {
+      this.ui.error(e);
+    } finally {
+      this.guardandoPush.set(false);
+    }
+  }
 
   async cambiarRecordatorios(v: boolean) {
     if (v === this.recordatorios()) return;
