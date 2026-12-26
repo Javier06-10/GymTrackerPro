@@ -75,6 +75,25 @@ function fila(izq: string, der: string): string {
     <td style="padding:9px 0;border-bottom:1px solid #e8eaf3;font-size:13px;color:#4a5072;text-align:right;white-space:nowrap;">${der}</td></tr>`;
 }
 
+/** Aviso corto para el teléfono (Web Push): título y una línea, sin HTML. */
+export function armarAviso(f: FilaRecordatorio): { titulo: string; cuerpo: string } {
+  const partes: string[] = [];
+  if (f.vencidos.length) partes.push(plural(f.vencidos.length, 'cobro vencido', 'cobros vencidos'));
+  if (f.mediciones.length) partes.push(plural(f.mediciones.length, 'medición pendiente', 'mediciones pendientes'));
+  const hoy = f.cumples.filter((c) => c.dias === 0).length;
+  if (hoy) partes.push(plural(hoy, 'cumpleaños hoy', 'cumpleaños hoy'));
+  else if (f.cumples.length) partes.push(plural(f.cumples.length, 'cumpleaños esta semana', 'cumpleaños esta semana'));
+  const resumen = partes.join(' · ');
+  if (f.plan) {
+    const p = textoPlan(f.plan);
+    return { titulo: p.titulo, cuerpo: resumen ? `${resumen}. Renueva tu plan para seguir guardando.` : p.detalle };
+  }
+  return {
+    titulo: f.semanal ? 'Tu resumen de la semana' : 'Coach Fénix: hoy tienes pendientes',
+    cuerpo: resumen || 'Abre tu panel para ver el resumen.',
+  };
+}
+
 export function armarCorreo(f: FilaRecordatorio): Correo {
   const saludo = f.nombre ? `Hola, ${esc(f.nombre.split(' ')[0])}` : 'Hola';
   const plan = f.plan ? textoPlan(f.plan) : null;

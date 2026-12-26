@@ -1,15 +1,18 @@
 // Edge Function `recordatorios`: una vez al día manda a cada entrenador el
 // correo de recordatorios (cobros vencidos, mediciones pendientes, cumpleaños
 // y aviso de vencimiento del plan). Solo al entrenador, nunca a los atletas.
+// Si el entrenador activó avisos en su teléfono, también le llega un aviso corto (push.ts).
 //
 // La llama pg_cron (ver supabase/correos/recordatorios.md) con la cabecera
 // `x-cron-secret`. Secretos necesarios: RESEND_API_KEY y CRON_SECRET.
+// Para los avisos: VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY (opcionales: sin ellas solo va el correo).
 // SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY los pone Supabase.
 //
 // Pruebas: POST con {"solo": "<trainer_id>", "forzar": true} manda el correo
 // de ese entrenador aunque hoy no toque y sin dejar registro.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { armarCorreo, type FilaRecordatorio } from './correo.ts';
+import { armarAviso, armarCorreo, type FilaRecordatorio } from './correo.ts';
+import { enviarAvisos, pushConfigurado } from './push.ts';
 
 const REMITENTE = 'Coach Fénix <no-reply@coachfenix.com>';
 const RESPONDER_A = 'hola@coachfenix.com';
@@ -42,7 +45,8 @@ Deno.serve(async (req) => {
   const filas = (data ?? []) as FilaRecordatorio[];
   const hoy = new Date(Date.now() - 4 * 3600_000).toISOString().slice(0, 10); // hora de RD (UTC-4, sin horario de verano)
 
-  const resultado = { candidatos: filas.length, enviados: 0, omitidos: 0, errores: [] as string[] };
+  const conPush = pushConfigurado();
+  const resultado = { candidatos: filas.length, enviados: 0, omitidos: 0, avisos: 0, errores: [] as string[] };
 
   for (const f of filas) {
     // Reserva el día ANTES de enviar: si el programador repite la llamada, no se manda dos veces.
@@ -74,6 +78,13 @@ Deno.serve(async (req) => {
       const motivo = `${r.status} ${cuerpo.message ?? cuerpo.name ?? 'error'}`;
       resultado.errores.push(`${f.trainer_id}: ${motivo}`);
       if (!forzar) await db.from('recordatorios_envios').update({ error: motivo }).match({ trainer_id: f.trainer_id, fecha: hoy });
+    }
+
+    // El aviso al teléfono va aunque el correo haya fallado: es otro canal.
+    if (conPush) {
+      const p = await enviarAvisos(db, f.trainer_id, armarAviso(f));
+      resultado.avisos += p.enviados;
+      p.errores.forEach((m) => resultado.errores.push(`${f.trainer_id} (aviso): ${m}`));
     }
   }
 
