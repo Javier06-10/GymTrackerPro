@@ -57,6 +57,7 @@ export const ICONOS: Record<string, string> = {
   cama: '<path d="M3 18V7M3 13h18v5"/><path d="M21 13v-2a2.5 2.5 0 0 0-2.5-2.5H11V13"/><circle cx="7" cy="10.5" r="1.8"/>',
   // Entrenamiento y salud
   pesa: '<path d="M2.5 12h19"/><rect x="4.5" y="7" width="3" height="10" rx="1"/><rect x="16.5" y="7" width="3" height="10" rx="1"/><path d="M2.5 9.5v5M21.5 9.5v5"/>',
+  camara: '<path d="M3.5 8h3.5l1.6-2.5h6.8L17 8h3.5v11.5h-17z"/><circle cx="12" cy="13.5" r="3.6"/>',
   regla: '<rect x="2.5" y="8" width="19" height="8" rx="1.5"/><path d="M6.5 8v3M10 8v4M13.5 8v3M17 8v4"/>',
   rutina: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4"/>',
   manzana: '<path d="M12 7.5c-1.5-1.3-6.5-1.6-7 3.5-.4 4.2 2.3 9.5 5 9.5 1 0 1.3-.5 2-.5s1 .5 2 .5c2.7 0 5.4-5.3 5-9.5-.5-5.1-5.5-4.8-7-3.5z"/><path d="M12 7.5C12 5.5 13 4 15 3.5"/>',

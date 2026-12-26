@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { VistaAvatar, dibujarAvatar } from '../../../core/avatar';
 import { GraficaLinea } from '../../../shared/graficas/grafica-linea';
@@ -16,6 +16,8 @@ import { SvgSeguroPipe } from '../../../shared/svg-seguro.pipe';
 import { Icono } from '../../../shared/icono';
 import { UnidadesService } from '../../../core/unidades';
 import { grasaDeMedida, lecturaGrasa, serieGrasa } from '../../../core/grasa';
+import { FotoMedida, POSICIONES_FOTO, PosicionFoto, antesYAhora } from '../../../core/fotos';
+import { FotosService } from '../../../core/fotos.service';
 
 /** Medidas + avatar anatómico evolutivo (portado de tabMedidas). */
 @Component({
@@ -106,6 +108,9 @@ import { grasaDeMedida, lecturaGrasa, serieGrasa } from '../../../core/grasa';
                     <td>{{ u.largo(m[z[0]]) ?? '—' }} @if (d(u.largo(m[z[0]]), u.largo(ant?.[z[0]]), invertida(z[0])); as x) { <span [class]="x.cls">{{ x.txt }}</span> }</td>
                   }
                   <td class="acciones-medida">
+                    @if (fotosDisponibles()) {
+                      <button class="btn-x" title="Fotos de esta medición" aria-label="Fotos de esta medición" (click)="medidaFotos.set(m)"><app-icono nombre="camara" [tam]="15" />@if (fotosDe(m.id).length; as n) {<span class="n-fotos">{{ n }}</span>}</button>
+                    }
                     <button class="btn-x" title="Editar medición" aria-label="Editar medición" (click)="abrirModal(m)"><app-icono nombre="editar" [tam]="15" /></button>
                     <button class="btn-x" title="Eliminar medición" aria-label="Eliminar medición" (click)="eliminar(m)"><app-icono nombre="cerrar" [tam]="15" /></button>
                   </td>
@@ -131,6 +136,19 @@ import { grasaDeMedida, lecturaGrasa, serieGrasa } from '../../../core/grasa';
                     <td>@if (d(u.largo(ult[z[0]]), u.largo(prim[z[0]]), invertida(z[0])); as x) { <span [class]="x.cls" style="font-size:14px;">{{ x.txt }}</span> }</td></tr>
                 }
               </table></div>
+            }
+
+            @if (comparacion(); as c) {
+              <div class="titulo-seccion" style="margin-top:18px;display:flex;align-items:center;gap:8px;"><app-icono nombre="camara" [tam]="16" /> Fotos: antes y ahora</div>
+              <div class="filtros-grupo" style="margin-bottom:8px;">
+                @for (p of posicionesConComparacion(); track p[0]) {
+                  <div class="chip-filtro" [class.activo]="p[0] === c.posicion" (click)="posicionComparar.set(p[0])">{{ p[1] }}</div>
+                }
+              </div>
+              <div class="fotos-comparar">
+                <figure><img [src]="c.antes.url" alt="Foto de antes" /><figcaption>{{ fecha(c.fechaAntes) }}</figcaption></figure>
+                <figure><img [src]="c.ahora.url" alt="Foto de ahora" /><figcaption>{{ fecha(c.fechaAhora) }}</figcaption></figure>
+              </div>
             }
           }
         </div>
@@ -160,6 +178,41 @@ import { grasaDeMedida, lecturaGrasa, serieGrasa } from '../../../core/grasa';
       </div>
     }
 
+    @if (medidaFotos(); as mf) {
+      <app-modal [titulo]="'Fotos · ' + fecha(mf.fecha)" ancho="640px" (cerrar)="medidaFotos.set(null)">
+        <div class="fotos-slots">
+          @for (p of posiciones; track p[0]) {
+            @let f = fotoEn(mf.id, p[0]);
+            <div class="foto-slot">
+              <div class="foto-marco">
+                @if (f?.url; as url) {
+                  <a [href]="url" target="_blank" rel="noopener"><img [src]="url" [alt]="'Foto de ' + p[1]" /></a>
+                } @else {
+                  <app-icono nombre="camara" [tam]="28" />
+                }
+              </div>
+              <div class="foto-pie">
+                <b>{{ p[1] }}</b>
+                <label class="btn btn-suave btn-mini">
+                  {{ subiendo() === p[0] ? 'Subiendo…' : f ? 'Cambiar' : 'Subir' }}
+                  <input type="file" accept="image/*" hidden [disabled]="subiendo() !== null" (change)="subirFoto(mf, p[0], $event)" />
+                </label>
+                @if (f) {
+                  <button class="btn btn-fantasma btn-mini" style="color:var(--rojo);" [disabled]="subiendo() !== null" (click)="quitarFoto(f)">Quitar</button>
+                }
+              </div>
+            </div>
+          }
+        </div>
+        <div class="nota-info" style="margin-top:12px;">
+          Las fotos son privadas: solo tú las ves. Se reducen antes de subirlas para que carguen rápido.
+        </div>
+        <ng-container pie>
+          <button class="btn btn-primario" (click)="medidaFotos.set(null)">Listo</button>
+        </ng-container>
+      </app-modal>
+    }
+
     @if (modal()) {
       <app-modal [titulo]="editando() ? 'Editar medición' : 'Nueva medición'" (cerrar)="modal.set(false)">
         <div class="form-grid">
@@ -183,6 +236,21 @@ import { grasaDeMedida, lecturaGrasa, serieGrasa } from '../../../core/grasa';
       </app-modal>
     }
   `,
+  styles: [`
+    .fotos-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    @media (max-width: 520px) { .fotos-slots { grid-template-columns: 1fr 1fr; } }
+    .foto-marco { aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center;
+      background: rgba(127, 127, 127, 0.12); color: var(--tenue); }
+    .foto-marco a, .foto-marco img { display: block; width: 100%; height: 100%; }
+    .foto-marco img { object-fit: cover; }
+    .foto-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; }
+    .foto-pie b { flex: 1 0 100%; }
+    .fotos-comparar { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 520px; }
+    .fotos-comparar figure { margin: 0; }
+    .fotos-comparar img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; background: rgba(127, 127, 127, 0.12); }
+    .fotos-comparar figcaption { font-size: 12px; color: var(--texto-suave); text-align: center; margin-top: 4px; }
+    .n-fotos { font-size: 10px; font-weight: 800; margin-left: 2px; }
+  `],
 })
 export class TabMedidas {
   readonly atleta = input.required<Atleta>();
@@ -191,6 +259,15 @@ export class TabMedidas {
   private readonly pdf = inject(PdfService);
   private readonly auth = inject(AuthService);
   protected readonly u = inject(UnidadesService);
+  private readonly fotosSrv = inject(FotosService);
+
+  constructor() {
+    // Recarga las fotos solo cuando cambia de atleta (no en cada guardado de su ficha).
+    effect(() => {
+      const id = this.atletaId();
+      untracked(() => this.cargarFotos(id));
+    });
+  }
 
   protected readonly zonas = ZONAS;
   protected readonly gruposMedida = GRUPOS_MEDIDA;
@@ -311,10 +388,83 @@ export class TabMedidas {
   }
 
   async eliminar(m: Medida) {
-    if (!(await this.ui.confirmar('Eliminar medición', 'Se borrará esta toma de medidas del historial.'))) return;
+    const conFotos = this.fotosDe(m.id).length;
+    const aviso = conFotos ? ` También se borrará${conFotos === 1 ? ' su foto' : 'n sus ' + conFotos + ' fotos'}.` : '';
+    if (!(await this.ui.confirmar('Eliminar medición', 'Se borrará esta toma de medidas del historial.' + aviso))) return;
     try {
       await this.datos.eliminarMedida(this.atleta().id, m.id);
+      this.fotos.update((l) => l.filter((f) => f.medidaId !== m.id));
       this.ui.toast('Medición eliminada');
+    } catch (e) {
+      this.ui.error(e);
+    }
+  }
+
+  /* ---------- Fotos de progreso ---------- */
+  protected readonly posiciones = POSICIONES_FOTO;
+  private readonly atletaId = computed(() => this.atleta().id);
+  protected readonly fotos = signal<FotoMedida[]>([]);
+  /** false sin la migración 0018 o sin red: entonces no se muestra nada de fotos. */
+  protected readonly fotosDisponibles = signal(false);
+  protected readonly medidaFotos = signal<Medida | null>(null);
+  protected readonly subiendo = signal<PosicionFoto | null>(null);
+  protected readonly posicionComparar = signal<PosicionFoto>('frente');
+
+  private async cargarFotos(atletaId: string) {
+    try {
+      const lista = await this.fotosSrv.listar(atletaId);
+      if (this.atletaId() !== atletaId) return;
+      this.fotos.set(lista);
+      this.fotosDisponibles.set(true);
+    } catch {
+      if (this.atletaId() !== atletaId) return;
+      this.fotos.set([]);
+      this.fotosDisponibles.set(false);
+    }
+  }
+
+  protected fotosDe(medidaId: string): FotoMedida[] {
+    return this.fotos().filter((f) => f.medidaId === medidaId);
+  }
+
+  protected fotoEn(medidaId: string, posicion: PosicionFoto): FotoMedida | undefined {
+    return this.fotos().find((f) => f.medidaId === medidaId && f.posicion === posicion);
+  }
+
+  private readonly comparaciones = computed(() =>
+    POSICIONES_FOTO.map((p) => ({ p, c: antesYAhora(this.fotos(), this.atleta().medidas, p[0]) })).filter((x) => x.c !== null),
+  );
+  protected readonly posicionesConComparacion = computed(() => this.comparaciones().map((x) => x.p));
+  /** Primera y última foto de la posición elegida (o de la primera posición que tenga dos). */
+  protected readonly comparacion = computed(() => {
+    const lista = this.comparaciones();
+    const x = lista.find((y) => y.p[0] === this.posicionComparar()) ?? lista[0];
+    return x ? { posicion: x.p[0], ...x.c! } : null;
+  });
+
+  async subirFoto(m: Medida, posicion: PosicionFoto, ev: Event) {
+    const entrada = ev.target as HTMLInputElement;
+    const archivo = entrada.files?.[0];
+    entrada.value = '';
+    if (!archivo) return;
+    this.subiendo.set(posicion);
+    try {
+      const nueva = await this.fotosSrv.subir(this.atleta().id, m.id, posicion, archivo, this.fotoEn(m.id, posicion));
+      this.fotos.update((l) => l.filter((f) => !(f.medidaId === m.id && f.posicion === posicion)).concat(nueva));
+      this.ui.toast('Foto guardada ✓');
+    } catch (e) {
+      this.ui.error(e);
+    } finally {
+      this.subiendo.set(null);
+    }
+  }
+
+  async quitarFoto(f: FotoMedida) {
+    if (!(await this.ui.confirmar('Quitar foto', 'Se borrará esta foto de la medición.'))) return;
+    try {
+      await this.fotosSrv.eliminar(f);
+      this.fotos.update((l) => l.filter((x) => x.id !== f.id));
+      this.ui.toast('Foto quitada');
     } catch (e) {
       this.ui.error(e);
     }
