@@ -42,7 +42,7 @@ src/app/
     legal/      privacidad y términos
     admin/      (solo rol admin) entrenadores, suscripciones, pagos manuales, catálogo de planes, estado de correos
 supabase/
-  migrations/   SQL aplicado al proyecto (en orden, 0001–0016)
+  migrations/   SQL aplicado al proyecto (en orden, 0001–0017)
   functions/    Edge Function `recordatorios`
   correos/      plantillas de Auth en español, guía de Resend y de recordatorios
 ```
@@ -145,6 +145,11 @@ En producción la app registra el service worker de Angular (`ngsw-config.json`)
 
 En `ng serve` el service worker está apagado; para probarlo: `npm run build` y servir `dist/GymTrackerPro/browser` con un servidor estático.
 
+## CI
+
+`.github/workflows/ci.yml` corre en cada push a `main` y en cada PR: instala con `npm ci`, revisa que no haya
+números de migración repetidos, compila en modo producción y corre las pruebas en Chrome sin ventana.
+
 ## Migraciones
 
 Se aplican en orden desde *Supabase → SQL Editor* (o `supabase db push`). Si una pantalla falla al
@@ -155,5 +160,4 @@ guardar justo después de publicar, lo primero es revisar que la última migraci
 - Pasarela de pago automática (Stripe / PayPal) con webhooks.
 - Portal del atleta.
 - Fotos de progreso por medición.
-- CI en GitHub (build + pruebas en cada push).
 - Registro DMARC del dominio de correo.
