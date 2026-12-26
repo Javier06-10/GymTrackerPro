@@ -42,7 +42,7 @@ src/app/
     legal/      privacidad y términos
     admin/      (solo rol admin) entrenadores, suscripciones, pagos manuales, catálogo de planes, estado de correos
 supabase/
-  migrations/   SQL aplicado al proyecto (en orden, 0001–0017)
+  migrations/   SQL aplicado al proyecto (en orden, 0001–0018)
   functions/    Edge Function `recordatorios`
   correos/      plantillas de Auth en español, guía de Resend y de recordatorios
 ```
@@ -81,6 +81,18 @@ márgenes `--margen` en `src/styles.scss`. Cada entrenador elige tema en *Mi cue
   Muestra categoría ACE, masa grasa y magra, gráfica y fila en el PDF de progreso.
   Requiere la medida del **cuello** (migración `0016`); las mediciones sin ella simplemente no lo calculan.
 - Es una estimación (±3–4 %): sirve para seguir la tendencia de un mismo atleta.
+
+## Fotos de progreso
+
+- En *Medidas*, el botón de cámara de cada medición abre 3 espacios: frente, lado y espalda. El entrenador
+  sube o cambia cada foto desde el teléfono (abre la cámara) o la computadora.
+- Antes de subirla, `core/fotos.service.ts` la reduce a 1280 px y la guarda como JPEG (~200–400 KB).
+- Van a un bucket **privado** de Storage, `fotos-progreso`, en la carpeta del entrenador
+  (`<trainer_id>/<atleta_id>/<medida_id>/…`); la tabla `fotos_medida` dice de qué medición es cada una
+  (migración `0018`). Se muestran con URLs firmadas de 1 hora; no hay enlaces públicos.
+- Con dos o más mediciones con foto en la misma posición aparece *Fotos: antes y ahora* (primera vs última).
+- Al borrar una medición o un atleta se borran también sus archivos. Si la migración 0018 aún no está
+  aplicada, la app simplemente no muestra nada de fotos.
 
 ## Datos: paginación y ediciones simultáneas
 
@@ -159,5 +171,4 @@ guardar justo después de publicar, lo primero es revisar que la última migraci
 
 - Pasarela de pago automática (Stripe / PayPal) con webhooks.
 - Portal del atleta.
-- Fotos de progreso por medición.
 - Registro DMARC del dominio de correo.

@@ -1,6 +1,7 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { CATALOGO_BASE } from './catalogo';
 import { normalizarRutina } from './dominio';
+import { FotosService } from './fotos.service';
 import { leerTodo } from './leer-todo';
 import { Atleta, EjercicioCatalogo, EstadoAsistencia, Grupo, Medida, ObjetivoMeta, PagoAtleta, Rutina } from './modelos';
 import { RespaldoNormalizado } from './respaldo';
@@ -105,6 +106,7 @@ const porFecha = (a: { fecha: string }, b: { fecha: string }) => a.fecha.localeC
  */
 @Injectable({ providedIn: 'root' })
 export class DatosService {
+  private readonly fotos = inject(FotosService);
   readonly atletas = signal<Atleta[]>([]);
   readonly grupos = signal<Grupo[]>([]);
   readonly ejerciciosExtra = signal<EjercicioCatalogo[]>([]);
@@ -244,6 +246,7 @@ export class DatosService {
   }
 
   async eliminarAtleta(id: string) {
+    await this.fotos.limpiarArchivos({ atletaId: id });
     const { error } = await supabase.from('atletas').delete().eq('id', id);
     if (error) throw error;
     this.atletas.update((l) => l.filter((a) => a.id !== id));
@@ -267,6 +270,7 @@ export class DatosService {
   }
 
   async eliminarMedida(atletaId: string, medidaId: string) {
+    await this.fotos.limpiarArchivos({ medidaId });
     const { error } = await supabase.from('medidas').delete().eq('id', medidaId);
     if (error) throw error;
     this.reemplazar(atletaId, (a) => ({ ...a, medidas: a.medidas.filter((m) => m.id !== medidaId) }));
