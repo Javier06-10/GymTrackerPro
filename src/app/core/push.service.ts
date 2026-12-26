@@ -4,6 +4,11 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { supabase } from './supabase';
 
+/** Permiso actual del navegador (se lee cada vez: cambia cuando el usuario responde). */
+function permisoAvisos(): NotificationPermission {
+  return Notification.permission;
+}
+
 /**
  * Avisos en el teléfono del entrenador (Web Push con el service worker de Angular).
  * Solo funciona en producción (con service worker), con la llave VAPID pública configurada
@@ -24,7 +29,7 @@ export class PushService {
   /** Pide permiso al navegador y guarda este equipo para recibir los avisos. */
   async activar(): Promise<void> {
     if (!this.disponible) throw new Error('Este navegador no admite avisos.');
-    if (Notification.permission === 'denied') {
+    if (permisoAvisos() === 'denied') {
       throw new Error('El navegador tiene bloqueados los avisos de Coach Fénix. Permítelos en los ajustes del sitio y vuelve a intentarlo.');
     }
     let sub: PushSubscription;
@@ -32,7 +37,7 @@ export class PushService {
       sub = await this.sw.requestSubscription({ serverPublicKey: environment.vapidPublico });
     } catch {
       throw new Error(
-        Notification.permission === 'denied'
+        permisoAvisos() === 'denied'
           ? 'No se dio permiso para los avisos. Puedes permitirlos en los ajustes del sitio y volver a intentarlo.'
           : 'No se pudieron activar los avisos en este navegador. Prueba con la app instalada o con Chrome.',
       );
